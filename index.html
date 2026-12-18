@@ -5,7 +5,7 @@
 </style><main><small>★　階段 0　／　教師測試</small>
 <h1>星星群島｜合成測試 01＋02</h1>
 <p>僅限自有測試部署。請勿輸入帳號密碼或學生資料。</p><label for="url">Google Apps Script 測試網址</label><input autocapitalize="off" spellcheck="false" id="url" placeholder="自有 GAS /exec">
-<label for="code">當堂碼</label><input id="code" type=password placeholder="當堂碼" autocomplete=off>
+<button id="probe">只測連線（免填測試碼）</button><pre id="result" role="status"></pre><label for="code">當堂碼</label><input id="code" type=password placeholder="當堂碼" autocomplete=off>
 <label for="a">甲測試碼</label><input id="a" type=password placeholder="甲測試碼" autocomplete=off>
 <label for="b">乙測試碼</label><input id="b" type=password placeholder="乙測試碼" autocomplete=off>
 <button id="test">連線、登入與讀回</button><button id="save">寫入下一格並讀回</button>
@@ -14,7 +14,8 @@
 const el=id=>document.getElementById(id)
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('')
 let token='',base='',state
-function show(x){el('log').textContent+=x+'\n'}
+let output='log'
+function show(x){el(output).textContent+=x+'\n'}
 async function call(action,payload={},pre=false){
  const requestId=hex(16),ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),15000)
  try{
@@ -28,12 +29,27 @@ async function call(action,payload={},pre=false){
  return j
  }finally{clearTimeout(t)}
 }
-for(const id of ['test','save','pre'])el(id).onclick=async()=>{
+for(const id of ['test','save','pre','probe'])el(id).onclick=async()=>{
+ output=id==='probe'?'result':'log'
+ el(output).textContent=''
  const buttons=document.querySelectorAll('button')
  buttons.forEach(b=>b.disabled=true)
  try{
  const u=el('url').value.trim()
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))throw Error()
+ if(id==='probe'){
+ base=u;state=null;token=''
+ let ok=0
+ for(const action of [undefined,'echo']){
+ const name=action?'POST':'GET'
+ show(name+' 測試中…')
+ try{const j=await call(action);if(action&&!Number.isFinite(j.serverTime))throw Error()
+ show(name+' 可讀 JSON');ok++}
+ catch{show(name+' 未確認，請檢查網址、存取權或網路')}
+ }
+ show(ok===2?'連線成功（尚未測試登入或存檔）':'連線未完成')
+ return
+ }
  if(id==='save'){
  if(!state||base!==u)throw Error()
  const x=(state.data.x+1)%12
@@ -51,7 +67,7 @@ for(const id of ['test','save','pre'])el(id).onclick=async()=>{
  await call('login',p);state=await call('read')
  }
  show('伺服器確認 revision='+state.revision+' x='+state.data.x)
- }catch{state=null;token='';show('未確認，請重新登入核對')}
+ }catch{state=null;token='';show(id==='probe'?'請貼上完整的 /exec 網址':'未確認，請重新登入核對')}
  finally{buttons.forEach(b=>b.disabled=false)}
 }
 onpagehide=()=>{token='';state=null;for(const k of ['code','a','b'])el(k).value=''}
