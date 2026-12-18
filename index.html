@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>星星群島｜連線驗證</title><meta name="referrer" content="no-referrer">
+<style>
+*{box-sizing:border-box}body{background:#eff6f5;color:#29454a;font:17px/1.55 system-ui;margin:0;padding:4vh 4vw}main{max-width:640px;margin:auto;padding:clamp(18px,4vw,36px);background:#fffdf6;border-radius:24px;box-shadow:0 12px 48px #304f5412}h1{font-size:1.35rem;margin:10px 0}input,button{display:block;font:inherit;min-height:48px;margin:6px 0 14px;width:100%;padding:9px 12px;border-radius:12px;border:1px solid #8ea5a6}button{background:#29635f;color:white;cursor:pointer;font-weight:bold}button:disabled{opacity:.6}#pre{background:#e3edee;color:#29454a}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}small{letter-spacing:.1em;color:#875621}
+</style><main><small>★　階段 0　／　教師測試</small>
+<h1>星星群島｜合成測試 01＋02</h1>
+<p>僅限自有測試部署。請勿輸入帳號密碼或學生資料。</p><label for="url">Google Apps Script 測試網址</label><input autocapitalize="off" spellcheck="false" id="url" placeholder="自有 GAS /exec">
+<label for="code">當堂碼</label><input id="code" type=password placeholder="當堂碼" autocomplete=off>
+<label for="a">甲測試碼</label><input id="a" type=password placeholder="甲測試碼" autocomplete=off>
+<label for="b">乙測試碼</label><input id="b" type=password placeholder="乙測試碼" autocomplete=off>
+<button id="test">連線、登入與讀回</button><button id="save">寫入下一格並讀回</button>
+<button id="pre">只測 JSON 預檢</button><pre id="log" role="status"></pre></main>
+<script>
+const el=id=>document.getElementById(id)
+const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('')
+let token='',base='',state
+function show(x){el('log').textContent+=x+'\n'}
+async function call(action,payload={},pre=false){
+ const requestId=hex(16),ctrl=new AbortController(),t=setTimeout(()=>ctrl.abort(),15000)
+ try{
+ const r=await fetch(base,{credentials:'omit',cache:'no-store',signal:ctrl.signal,...(action?{
+ method:'POST',headers:{'Content-Type':pre?'application/json':'text/plain'},
+ body:JSON.stringify({action,payload,requestId,clientVersion:1,token:action==='echo'?'':token})}:{})})
+ const j=await r.json()
+ show((action||'GET')+' '+r.status+' redirect='+r.redirected+' '+new URL(r.url).hostname)
+ if(!r.ok||(!action?j.lab!=='stars-v1':j.requestId!==requestId||!j.ok)){
+ show(j.error?.code||'回應不符');throw Error()}
+ return j
+ }finally{clearTimeout(t)}
+}
+for(const id of ['test','save','pre'])el(id).onclick=async()=>{
+ const buttons=document.querySelectorAll('button')
+ buttons.forEach(b=>b.disabled=true)
+ try{
+ const u=el('url').value.trim()
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u))throw Error()
+ if(id==='save'){
+ if(!state||base!==u)throw Error()
+ const x=(state.data.x+1)%12
+ show('待同步')
+ const w=await call('save',{revision:state.revision,x})
+ state=await call('read')
+ if(state.revision!==w.revision||state.data.x!==x)throw Error()
+ }else{
+ state=null;token='';base=u
+ if(id==='pre'){await call('echo',{},true);show('預檢後可讀');return}
+ await call();await call('echo')
+ token='1-'+hex(32)
+ const p={}
+ for(const k of ['code','a','b']){p[k]=el(k).value.trim();el(k).value=''}
+ await call('login',p);state=await call('read')
+ }
+ show('伺服器確認 revision='+state.revision+' x='+state.data.x)
+ }catch{state=null;token='';show('未確認，請重新登入核對')}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+onpagehide=()=>{token='';state=null;for(const k of ['code','a','b'])el(k).value=''}
+</script>
